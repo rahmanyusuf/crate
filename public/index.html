@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Crate — better recs from your playlist</title>
+<style>
+  :root {
+    --bg: #0e0f0c; --panel: #171914; --line: #2a2d25; --text: #ecefe6;
+    --muted: #8f9486; --accent: #c6f432; --accent-ink: #141a00; --err: #ff7a6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 20px 80px; }
+  h1 { font-size: 44px; line-height: 1; letter-spacing: -0.03em; margin: 0 0 10px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 36px; max-width: 52ch; }
+  .drop {
+    border: 1.5px dashed var(--line); border-radius: 14px; padding: 34px 20px;
+    text-align: center; background: var(--panel); cursor: pointer; transition: .15s;
+  }
+  .drop.over, .drop:hover { border-color: var(--accent); }
+  .drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  .drop small { color: var(--muted); }
+  .drop a { color: var(--accent); }
+  .or { text-align: center; color: var(--muted); margin: 14px 0; font-size: 13px; }
+  textarea {
+    width: 100%; min-height: 110px; resize: vertical; background: var(--panel);
+    color: var(--text); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; font: 14px/1.5 ui-monospace, Menlo, monospace;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+  label.toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); cursor: pointer; }
+  button {
+    background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px;
+    padding: 12px 22px; font-weight: 700; font-size: 15px; cursor: pointer;
+  }
+  button:disabled { opacity: .45; cursor: default; }
+  .status { margin-top: 14px; color: var(--muted); min-height: 1.5em; }
+  .status.err { color: var(--err); }
+  ol { list-style: none; padding: 0; margin: 32px 0 0; counter-reset: r; }
+  li {
+    counter-increment: r; display: grid; grid-template-columns: 26px 44px 1fr auto;
+    gap: 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line);
+  }
+  li::before { content: counter(r); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .t { font-weight: 650; }
+  .a { color: var(--muted); }
+  .why { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .why b { color: var(--text); font-weight: 500; }
+  .art { width: 44px; height: 44px; border-radius: 6px; background: var(--line) center/cover; position: relative; border: 0; padding: 0; cursor: pointer; }
+  .art:disabled { cursor: default; }
+  .art::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 14px; background: rgba(0,0,0,.45); border-radius: 6px; opacity: 0; transition: .15s; }
+  .art:not(:disabled):hover::after, .art.playing::after { opacity: 1; }
+  .art.playing::after { content: "❚❚"; font-size: 11px; }
+  .links { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .links .alt { color: var(--muted); font-size: 12px; text-decoration: none; }
+  .links .alt:hover { text-decoration: underline; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--muted); }
+  .open { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; }
+  .open:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Crate<span>.</span></h1>
+  <p class="sub">Drop in a playlist and get songs picked from what's actually on it, not what's being pushed this week.</p>
+
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload playlist CSV">
+    <strong>Drop your playlist CSV here</strong>
+    <small>or click to choose a file · export one free with <a href="https://exportify.net" target="_blank" rel="noopener">Exportify</a></small>
+    <input type="file" id="file" accept=".csv,text/csv" hidden />
+  </div>
+
+  <div class="or">or paste one song per line as <code>Artist - Title</code></div>
+  <textarea id="paste" placeholder="Radiohead - Reckoner&#10;Little Simz - Venom&#10;Fred again.. - Delilah (pull me out of this)"></textarea>
+
+  <div class="row">
+    <label class="toggle"><input type="checkbox" id="newOnly" /> Only artists I don't already have</label>
+    <button id="go" disabled>Get recommendations</button>
+  </div>
+  <div class="status" id="status"></div>
+
+  <ol id="results"></ol>
+  <footer id="credit"></footer>
+</main>
+
+<script type="module">
+  import { tracksFromCsv, tracksFromLines } from "./parse.js";
+
+  const $ = (id) => document.getElementById(id);
+  let fileTracks = null;
+
+  const current = () => fileTracks ?? tracksFromLines($("paste").value);
+  const refresh = () => {
+    const n = current().length;
+    $("go").disabled = n < 3;
+    setStatus(n ? `${n} track${n === 1 ? "" : "s"} loaded` : "");
+  };
+  function setStatus(msg, err = false) {
+    $("status").textContent = msg;
+    $("status").className = "status" + (err ? " err" : "");
+  }
+
+  async function loadFile(f) {
+    if (!f) return;
+    const tracks = tracksFromCsv(await f.text());
+    if (!tracks.length) {
+      fileTracks = null;
+      return setStatus("Couldn't find track and artist columns in that file.", true);
+    }
+    fileTracks = tracks;
+    $("paste").value = "";
+    refresh();
+    setStatus(`${tracks.length} tracks loaded from ${f.name}`);
+  }
+
+  const drop = $("drop");
+  drop.onclick = () => $("file").click();
+  drop.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && $("file").click();
+  $("file").onchange = (e) => loadFile(e.target.files[0]);
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); loadFile(e.dataTransfer.files[0]); };
+  $("paste").oninput = () => { fileTracks = null; refresh(); };
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const audio = new Audio();
+  let playingBtn = null;
+  audio.onended = () => { playingBtn?.classList.remove("playing"); playingBtn = null; };
+  function wirePreviews(recs) {
+    document.querySelectorAll(".art").forEach((btn) => {
+      btn.onclick = () => {
+        const r = recs[btn.dataset.i];
+        if (!r?.previewUrl) return;
+        if (playingBtn === btn) { audio.pause(); btn.classList.remove("playing"); playingBtn = null; return; }
+        playingBtn?.classList.remove("playing");
+        audio.src = r.previewUrl; audio.play().catch(() => {});
+        btn.classList.add("playing"); playingBtn = btn;
+      };
+    });
+  }
+
+  $("go").onclick = async () => {
+    audio.pause(); playingBtn = null;
+    $("go").disabled = true;
+    $("results").innerHTML = "";
+    setStatus("Digging through similar artists… (5–15 seconds)");
+    try {
+      const res = await fetch("/api/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tracks: current(), newArtistsOnly: $("newOnly").checked }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      const { stats, recommendations } = data;
+      if (!recommendations.length) {
+        setStatus(`No matches. Last.fm recognised ${stats.seedsMatched} of ${stats.seedsUsed} sampled songs.`, true);
+      } else {
+        setStatus(`Sampled ${stats.seedsUsed} of your ${stats.tracksIn} tracks · ${stats.seedsMatched} recognised`);
+      }
+      $("results").innerHTML = recommendations.map((r, i) => `
+        <li>
+          <button class="art" data-i="${i}" ${r.previewUrl ? "" : "disabled"} aria-label="Play preview of ${esc(r.title)}"
+            style="${r.cover ? `background-image:url('${esc(r.cover)}')` : ""}"></button>
+          <div>
+            <div><span class="t">${esc(r.title)}</span> <span class="a">· ${esc(r.artist)}</span></div>
+            <div class="why">because you have ${r.because.map((b) => `<b>${esc(b.label)}</b>`).join(" and ")}${r.hits > 2 ? ` +${r.hits - 2} more` : ""}</div>
+          </div>
+          <div class="links">
+            <a class="open" href="${esc(r.spotifyUrl)}" target="_blank" rel="noopener">Open in Spotify ↗</a>
+            ${r.sourceUrl ? `<a class="alt" href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${stats.engine === "deezer" ? "Deezer" : "Last.fm"}</a>` : ""}
+          </div>
+        </li>`).join("");
+      $("credit").innerHTML = stats.engine === "deezer"
+        ? 'Music data and previews from <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a>.'
+        : 'Similarity data from <a href="https://www.last.fm" target="_blank" rel="noopener">Last.fm</a>.';
+      wirePreviews(recommendations);
+    } catch (e) {
+      setStatus(e.message, true);
+    } finally {
+      $("go").disabled = current().length < 3;
+    }
+  };
+</script>
+</body>
+</html>

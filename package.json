@@ -1,0 +1,8 @@
+{
+  "name": "crate-playlist-recs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Upload a playlist, get recommendations built from Last.fm similar-track data.",
+  "engines": { "node": ">=18" }
+}
