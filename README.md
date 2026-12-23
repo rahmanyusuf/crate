@@ -1,57 +1,62 @@
 # Crate
 
-Upload a Spotify (CSV) or Apple Music (.txt) playlist export and get song recommendations based on what's on it. No API keys needed.
+Song recommendations picked from what's actually on your playlist.
 
-## How it works (Deezer engine, default)
+**Live: [crate.yusufmorahman.com](https://crate.yusufmorahman.com)**
 
-1. The browser parses the CSV (Exportify format, or any CSV with track + artist columns), the Apple Music text export (tab-separated, UTF-16 or UTF-8) or pasted `Artist - Title` lines.
-2. `POST /api/recommend` takes your 25 most frequent artists.
-3. For each one it finds the artist on Deezer and fetches Deezer's related artists.
-4. Candidate artists are scored by how high they sit on each related list, weighted by how often the seed artist appears in your playlist, and boosted when several of your artists point at the same one. Artists you already have count at half weight.
-5. The top 18 artists' top tracks are fetched. Songs you already have are removed, and each artist is capped at 2 tracks. The first pass takes one track per artist so the list stays varied.
-6. You get back 10 tracks, each with a 30-second preview, and a Spotify link.
+I built Crate because Spotify's recommendations are bad. Give it a playlist and it suggests 10 tracks you don't already have, each with a 30-second preview where available and a link to find it on Spotify.
 
-## Optional: Spotify playlist links
+## Ways to add a playlist
 
-With `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` set, the page shows a box for a public playlist link. Without them the box stays hidden.
+- **Spotify link:** paste a public playlist link. Private and Spotify-made playlists (such as Discover Weekly) can't be read.
+- **Spotify CSV:** export with [Exportify](https://exportify.net) and upload the file.
+- **Apple Music:** in the Music app or iTunes, choose File → Library → Export Playlist, save as plain text and upload it.
+- **Paste:** one `Artist - Title` per line.
 
-1. Create an app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) (the owner needs Spotify Premium).
-2. Add both values in Vercel under **Settings → Environment Variables**, then redeploy. For local runs put them in `.env` (already ignored by git).
+## How it works
 
-Private and Spotify-made playlists can't be read. Up to 1000 tracks are loaded.
+1. The playlist is turned into a list of artists and titles.
+2. Crate takes your 25 most frequent artists and asks Deezer for artists related to each.
+3. Related artists are scored by how high they rank and how often the original artist appears in your playlist, with a boost when several of your artists point to the same one.
+4. The top tracks of the best matches become your 10 picks. Songs you already have are removed.
 
-## Optional: Last.fm engine
+## Built with
 
-If you set a `LASTFM_API_KEY` environment variable, the API switches to Last.fm `track.getSimilar` (track-level similarity, more precise). Without a key it uses Deezer.
+HTML, CSS and JavaScript, with Node.js serverless functions on Vercel. It uses the Spotify Web API to read playlist links and the Deezer API for recommendations. No framework, dependencies or build step.
 
-## Deploy to Vercel
+```
+api/recommend.js   recommendations
+api/playlist.js    reads a Spotify playlist link
+lib/spotify.js     Spotify token and playlist reading
+lib/deezer.js      Deezer engine (default)
+lib/lastfm.js      Last.fm engine (optional)
+lib/score.js       name matching and scoring
+public/index.html  the page
+public/parse.js    CSV, Apple Music and text parsing
+```
 
-1. Push this folder to a GitHub repo.
-2. In Vercel: **Add New → Project**, import the repo, leave Framework Preset as **Other**.
-3. Deploy. No environment variables are required.
+## Run it yourself
 
-## Run locally
+Recommendations need no API keys. Install the Vercel CLI and start the local server:
 
 ```bash
 npm i -g vercel
 vercel dev
 ```
 
-## Structure
+To deploy, import the repo into Vercel with the Framework Preset set to **Other**.
 
-```
-api/recommend.js   serverless function, picks the engine
-api/playlist.js    reads a Spotify playlist link
-lib/spotify.js     Spotify token and playlist reading
-lib/deezer.js      Deezer engine (default, no key)
-lib/lastfm.js      Last.fm engine (optional)
-lib/score.js       name normalising, seed sampling, Last.fm scoring
-public/index.html  the page
-public/parse.js    CSV / Apple Music / text parsing
-```
+### Optional settings
 
-## Known limits
+| Variable | What it does |
+| --- | --- |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Turns on the playlist link box. Create an app at [developer.spotify.com](https://developer.spotify.com/dashboard); its owner needs Spotify Premium. |
+| `LASTFM_API_KEY` | Uses Last.fm track-level similarity instead of Deezer. |
 
-- Deezer recommends at artist level, so picks lean towards each related artist's most popular tracks.
-- Deezer allows about 50 requests per 5 seconds; one request uses roughly 70. Two people hitting it at the same moment may get thinner results.
-- The cache only lives while a function instance is warm.
+Set them in `.env` locally, or under Settings → Environment Variables in Vercel, then redeploy.
+
+## Limits
+
+- Deezer recommends by artist, so picks lean towards popular tracks.
+- Deezer limits request rates, so results may be thinner if several people use Crate at once.
+- Spotify links load up to 1,000 tracks.
