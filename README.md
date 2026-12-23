@@ -9,7 +9,7 @@ Upload a Spotify (CSV) or Apple Music (.txt) playlist export and get song recomm
 3. For each one it finds the artist on Deezer and fetches Deezer's related artists.
 4. Candidate artists are scored by how high they sit on each related list, weighted by how often the seed artist appears in your playlist, and boosted when several of your artists point at the same one. Artists you already have count at half weight.
 5. The top 18 artists' top tracks are fetched. Songs you already have are removed, and each artist is capped at 2 tracks. The first pass takes one track per artist so the list stays varied.
-6. You get back 25 tracks, each with a "because you have…" reason, a 30-second preview, and a Spotify link.
+6. You get back 10 tracks, each with a 30-second preview, and a Spotify link.
 
 ## Optional: Spotify playlist links
 

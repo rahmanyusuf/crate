@@ -45,8 +45,7 @@
     padding: 12px 14px; font: 14px/1.5 ui-monospace, Menlo, monospace;
   }
   textarea:focus { outline: none; border-color: var(--accent); }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
-  label.toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); cursor: pointer; }
+  .row { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
   button {
     background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px;
     padding: 12px 22px; font-weight: 700; font-size: 15px; cursor: pointer;
@@ -62,18 +61,11 @@
   li::before { content: counter(r); color: var(--muted); font-variant-numeric: tabular-nums; }
   .t { font-weight: 650; }
   .a { color: var(--muted); }
-  .why { color: var(--muted); font-size: 13px; margin-top: 2px; }
-  .why b { color: var(--text); font-weight: 500; }
   .art { width: 44px; height: 44px; border-radius: 6px; background: var(--line) center/cover; position: relative; border: 0; padding: 0; cursor: pointer; }
   .art:disabled { cursor: default; }
   .art::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 14px; background: rgba(0,0,0,.45); border-radius: 6px; opacity: 0; transition: .15s; }
   .art:not(:disabled):hover::after, .art.playing::after { opacity: 1; }
   .art.playing::after { content: "❚❚"; font-size: 11px; }
-  .links { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-  .links .alt { color: var(--muted); font-size: 12px; text-decoration: none; }
-  .links .alt:hover { text-decoration: underline; }
-  footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
-  footer a { color: var(--muted); }
   .open { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; }
   .open:hover { text-decoration: underline; }
 </style>
@@ -99,13 +91,11 @@
   <textarea id="paste" placeholder="Radiohead - Reckoner&#10;Little Simz - Venom&#10;Fred again.. - Delilah (pull me out of this)"></textarea>
 
   <div class="row">
-    <label class="toggle"><input type="checkbox" id="newOnly" /> Only artists I don't already have</label>
     <button id="go" disabled>Get recommendations</button>
   </div>
   <div class="status" id="status"></div>
 
   <ol id="results"></ol>
-  <footer id="credit"></footer>
 </main>
 
 <script type="module">
@@ -213,7 +203,7 @@
       const res = await fetch("/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tracks: current(), newArtistsOnly: $("newOnly").checked }),
+        body: JSON.stringify({ tracks: current() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
@@ -229,16 +219,9 @@
             style="${r.cover ? `background-image:url('${esc(r.cover)}')` : ""}"></button>
           <div>
             <div><span class="t">${esc(r.title)}</span> <span class="a">· ${esc(r.artist)}</span></div>
-            <div class="why">because you have ${r.because.map((b) => `<b>${esc(b.label)}</b>`).join(" and ")}${r.hits > 2 ? ` +${r.hits - 2} more` : ""}</div>
           </div>
-          <div class="links">
-            <a class="open" href="${esc(r.spotifyUrl)}" target="_blank" rel="noopener">Open in Spotify ↗</a>
-            ${r.sourceUrl ? `<a class="alt" href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${stats.engine === "deezer" ? "Deezer" : "Last.fm"}</a>` : ""}
-          </div>
+          <a class="open" href="${esc(r.spotifyUrl)}" target="_blank" rel="noopener">Open in Spotify ↗</a>
         </li>`).join("");
-      $("credit").innerHTML = stats.engine === "deezer"
-        ? 'Music data and previews from <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a>.'
-        : 'Similarity data from <a href="https://www.last.fm" target="_blank" rel="noopener">Last.fm</a>.';
       wirePreviews(recommendations);
     } catch (e) {
       setStatus(e.message, true);
